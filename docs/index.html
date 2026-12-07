@@ -46,12 +46,20 @@
   .cardfx{width:100%;background:var(--bg);border:1px solid var(--border);color:var(--text);padding:7px 8px;border-radius:8px;font-size:12px;font-family:inherit;outline:none;cursor:pointer;}
   .result .meta{padding:10px 12px;font-size:12px;color:var(--muted);}
   .result .actions{display:flex;gap:8px;padding:10px 12px;}
-  .result .actions button{flex:1;border:none;cursor:pointer;font-weight:600;font-size:13px;padding:9px 0;border-radius:9px;font-family:inherit;}
+  .result .actions > button{flex:1;border:none;cursor:pointer;font-weight:600;font-size:13px;padding:9px 0;border-radius:9px;font-family:inherit;}
   .btn-edit{background:var(--card-hi);color:var(--text);}
   .btn-dl{background:var(--mint);color:#042018;}
   .btn-copy2{background:var(--card-hi);color:var(--text);}
   .btn-use{background:var(--purple);color:#fff;}
   button:disabled{opacity:.6;cursor:progress;}
+  /* split button: main area copies, caret opens a save-to-device menu */
+  .split{position:relative;display:flex;flex:1;}
+  .split-main{flex:1;border:none;cursor:pointer;font-weight:600;font-size:13px;padding:9px 0;border-radius:9px 0 0 9px;font-family:inherit;background:var(--mint);color:#042018;}
+  .split-caret{border:none;cursor:pointer;background:var(--mint);color:#042018;border-left:1px solid rgba(4,32,24,.28);padding:0 11px;border-radius:0 9px 9px 0;font-size:11px;font-weight:700;}
+  .split-menu{position:absolute;bottom:calc(100% + 5px);right:0;background:var(--card-hi);border:1px solid var(--border);border-radius:10px;box-shadow:0 10px 28px rgba(0,0,0,.45);display:none;z-index:6;min-width:150px;overflow:hidden;padding:4px;}
+  .split-menu.open{display:block;}
+  .split-menu button{display:block;width:100%;text-align:left;border:none;background:transparent;color:var(--text);padding:9px 11px;font-size:13px;font-weight:600;font-family:inherit;cursor:pointer;border-radius:7px;}
+  .split-menu button:hover{background:var(--bg);}
   .skeleton{height:260px;background:linear-gradient(90deg,#1a1d24,#232733,#1a1d24);background-size:200% 100%;animation:sh 1.2s infinite;}
   @keyframes sh{0%{background-position:200% 0}100%{background-position:-200% 0}}
   .overlay{position:fixed;inset:0;background:rgba(0,0,0,.7);display:none;align-items:center;justify-content:center;z-index:50;padding:20px;}
@@ -74,7 +82,8 @@
   .editor .panel button.full{width:100%;border:none;cursor:pointer;padding:11px;border-radius:10px;font-weight:700;font-family:inherit;margin-top:4px;}
   .b-regen{background:var(--purple);color:#fff;margin-bottom:8px;}
   .saverow{display:flex;gap:8px;margin-top:6px;}
-  .saverow button{flex:1;border:none;cursor:pointer;padding:11px;border-radius:10px;font-weight:700;font-family:inherit;}
+  .saverow > button{flex:1;border:none;cursor:pointer;padding:11px;border-radius:10px;font-weight:700;font-family:inherit;}
+  .saverow .split-main,.saverow .split-caret{padding-top:11px;padding-bottom:11px;}
   .b-gif{background:var(--mint);color:#042018;}
   .b-png{background:var(--card-hi);color:var(--text);}
   .b-copy{background:var(--card-hi);color:var(--text);}
@@ -188,11 +197,7 @@
       </div>
       <button class="full b-regen" id="editRegen">✨ Regenerate caption (5 ideas)</button>
       <div class="alts" id="editAlts"></div>
-      <div class="saverow">
-        <button class="b-gif" id="editGif">⬇ GIF</button>
-        <button class="b-png" id="editPng">⬇ PNG</button>
-        <button class="b-copy" id="editCopy" title="Copy a PNG still to the clipboard">⧉ Copy</button>
-      </div>
+      <div class="saverow" id="editSaveRow"></div>
       <button class="full b-save2" id="editSave">💾 Save to gallery</button>
     </div>
   </div>
@@ -459,6 +464,36 @@ async function copyPng(data, opt, frameIdx){
   await navigator.clipboard.write([item]);
 }
 
+// Split button: single click on the main area copies to clipboard; the caret opens a
+// "save to device" menu (GIF when animated, always PNG). `getFrame` gives the current frame.
+document.addEventListener('click',()=>document.querySelectorAll('.split-menu.open').forEach(m=>m.classList.remove('open')));
+function splitButton(item, getFrame){
+  const animated = item.data && item.data.animated;
+  const frame = () => getFrame ? getFrame() : 0;
+  const wrap=document.createElement('div'); wrap.className='split';
+  wrap.innerHTML =
+    `<button class="split-main" title="Copy to clipboard">⧉ Copy</button>`+
+    `<button class="split-caret" title="Save to device" aria-haspopup="true">⬇ ▾</button>`+
+    `<div class="split-menu">`+
+      (animated?`<button data-act="gif">⬇ Save as GIF</button>`:``)+
+      `<button data-act="png">⬇ Save as PNG</button>`+
+    `</div>`;
+  const main=wrap.querySelector('.split-main'), caret=wrap.querySelector('.split-caret'), menu=wrap.querySelector('.split-menu');
+  main.onclick=async()=>{ const o=main.textContent;
+    try{ await copyPng(item.data,item.opt,frame()); main.textContent='✓ Copied'; }
+    catch(e){ main.textContent = e.message==='unsupported' ? '✕ N/A' : '✕ Blocked'; }
+    setTimeout(()=>{main.textContent=o;},1400); };
+  caret.onclick=(e)=>{ e.stopPropagation();
+    document.querySelectorAll('.split-menu.open').forEach(m=>{ if(m!==menu) m.classList.remove('open'); });
+    menu.classList.toggle('open'); };
+  menu.querySelectorAll('button').forEach(b=>{ b.onclick=async(e)=>{ e.stopPropagation(); menu.classList.remove('open');
+    const o=b.textContent; b.textContent='Rendering…';
+    try{ if(b.dataset.act==='gif') await exportGif(item.data,item.opt,item.title); else exportPng(item.data,item.opt,item.title,frame()); }
+    catch(err){ alert('Save failed: '+err.message); }
+    b.textContent=o; }; });
+  return wrap;
+}
+
 // ---------- Result card ----------
 function resultCard(item){
   const div=document.createElement('div'); div.className='result';
@@ -472,17 +507,9 @@ function resultCard(item){
     badge.textContent = data.animated ? 'GIF' : 'IMG'; badge.style.display='block';
     item.ctrl=mountMeme(canvas, data, item.opt, 420);
     if(state.mode==='ai'){
-      actions.innerHTML=`<button class="btn-edit">Edit</button><button class="btn-dl">${data.animated?'GIF':'PNG'}</button><button class="btn-copy2">Copy</button>`;
+      actions.innerHTML=`<button class="btn-edit">Edit</button>`;
       actions.querySelector('.btn-edit').onclick=()=>openEditor(item);
-      const dl=actions.querySelector('.btn-dl');
-      dl.onclick=async()=>{ dl.disabled=true; const o=dl.textContent; dl.textContent='…';
-        try{ if(data.animated) await exportGif(data,item.opt,item.title); else exportPng(data,item.opt,item.title); }
-        catch(e){ alert('Export failed: '+e.message); } dl.textContent=o; dl.disabled=false; };
-      const cp=actions.querySelector('.btn-copy2');
-      cp.onclick=async()=>{ const o=cp.textContent;
-        try{ await copyPng(data,item.opt, item.ctrl?item.ctrl.frame:0); cp.textContent='✓'; }
-        catch(e){ cp.textContent = e.message==='unsupported'?'✕':'✕'; }
-        setTimeout(()=>{cp.textContent=o;},1400); };
+      actions.appendChild(splitButton(item, ()=> item.ctrl?item.ctrl.frame:0));
       const fb=document.createElement('div'); fb.className='filterbar';
       fb.innerHTML=`<select class="cardfx">${filterOptions(item.opt.filter)}</select>`;
       div.insertBefore(fb, meta);
@@ -518,7 +545,8 @@ function openEditor(item){
     else { item.opt.outW=item.opt.outW||(item.data?item.data.W:h); }
     if(editCtrl)editCtrl.relayout(); };
 
-  const start=(data)=>{ editCtrl=mountMeme(c, data, item.opt, 560); fillSize(); };
+  const start=(data)=>{ editCtrl=mountMeme(c, data, item.opt, 560); fillSize();
+    const row=$('#editSaveRow'); row.innerHTML=''; row.appendChild(splitButton(item, ()=> editCtrl?editCtrl.frame:0)); };
   if(item.data){ start(item.data); } else loadFrames(item.gif,item.jpg).then(d=>{item.data=d;start(d);});
 
   const sync=()=>{ item.opt.top=$('#editTop').value; item.opt.bottom=$('#editBottom').value;
@@ -555,17 +583,10 @@ function openEditor(item){
         $('#editAlts').appendChild(d); });
     }catch(e){ $('#editAlts').innerHTML=`<div class="alt">${e.message}</div>`; }
   };
-  $('#editGif').onclick=async()=>{ const b=$('#editGif'); b.disabled=true; const o=b.textContent; b.textContent='Rendering…';
-    try{ await exportGif(item.data,item.opt,item.title); }catch(e){ alert('GIF export failed: '+e.message); } b.textContent=o; b.disabled=false; };
-  $('#editPng').onclick=()=>exportPng(item.data,item.opt,item.title, editCtrl?editCtrl.frame:0);
   $('#editSave').onclick=async()=>{ const b=$('#editSave'); const o=b.textContent; b.disabled=true; b.textContent='Saving…';
     try{ await saveMeme(item.data,item.opt,item.title, item.data&&item.data.animated); b.textContent='✓ Saved to gallery'; }
     catch(e){ b.textContent='✕ '+e.message.slice(0,42); }
     setTimeout(()=>{b.textContent=o;b.disabled=false;},2000); };
-  $('#editCopy').onclick=async()=>{ const b=$('#editCopy'); const o=b.textContent;
-    try{ await copyPng(item.data,item.opt, editCtrl?editCtrl.frame:0); b.textContent='✓ Copied!'; }
-    catch(e){ b.textContent = e.message==='unsupported' ? '✕ Unsupported' : '✕ Blocked'; }
-    setTimeout(()=>{b.textContent=o;},1600); };
 
   $('#overlay').classList.add('open');
 }
