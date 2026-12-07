@@ -1,0 +1,16 @@
+{
+  "name": "memy-backend",
+  "version": "1.0.0",
+  "private": true,
+  "description": "memy — Sarvam + KLIPY proxy so API keys stay off the client",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js"
+  },
+  "dependencies": {
+    "express": "^4.19.2"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

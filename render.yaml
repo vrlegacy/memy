@@ -1,0 +1,15 @@
+services:
+  - type: web
+    name: memy-backend
+    runtime: node
+    plan: free
+    rootDir: server
+    buildCommand: npm install
+    startCommand: npm start
+    envVars:
+      - key: SARVAM_KEY
+        sync: false        # set this in the Render dashboard (secret)
+      - key: KLIPY_KEY
+        sync: false        # set this in the Render dashboard (secret)
+      - key: SARVAM_MODEL
+        value: sarvam-105b-conversations

@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>memy — situation to meme</title>
+<style>
+  :root{--bg:#0F1115;--card:#1A1D24;--card-hi:#232733;--border:#2A2F3A;--text:#E7EAF0;--muted:#8A90A0;--purple:#7C3AED;--mint:#10B981;}
+  *{box-sizing:border-box;}
+  body{margin:0;background:var(--bg);color:var(--text);font-family:'Inter',-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;min-height:100vh;}
+  header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:16px 24px;border-bottom:1px solid var(--border);position:sticky;top:0;background:rgba(15,17,21,.85);backdrop-filter:blur(8px);z-index:20;}
+  .logo{font-weight:800;font-size:22px;letter-spacing:-.5px;}
+  .logo span{color:var(--purple);}
+  .cfg{display:flex;align-items:center;gap:8px;}
+  .cfg input{background:var(--card);border:1px solid var(--border);color:var(--text);padding:8px 12px;border-radius:10px;width:260px;font-size:13px;outline:none;}
+  .cfg input:focus{border-color:var(--purple);}
+  .dot{width:9px;height:9px;border-radius:50%;background:#555;flex:none;}
+  .dot.ok{background:var(--mint);box-shadow:0 0 8px var(--mint);}
+  .dot.bad{background:#ef4444;}
+  main{max-width:1080px;margin:0 auto;padding:40px 24px 90px;}
+  h1{text-align:center;font-size:34px;font-weight:800;letter-spacing:-1px;margin:6px 0 28px;}
+  .studio{background:var(--card);border:1px solid var(--border);border-radius:18px;padding:18px;box-shadow:0 20px 60px rgba(0,0,0,.35);}
+  textarea#situation{width:100%;min-height:76px;resize:vertical;background:var(--bg);border:1px solid var(--border);border-radius:12px;color:var(--text);padding:14px 16px;font-size:16px;font-family:inherit;outline:none;}
+  textarea#situation:focus{border-color:var(--purple);}
+  .controls{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:14px;}
+  .toggle{display:inline-flex;background:var(--bg);border:1px solid var(--border);border-radius:12px;padding:4px;}
+  .toggle button{border:none;background:transparent;color:var(--muted);padding:9px 16px;border-radius:9px;cursor:pointer;font-size:14px;font-weight:600;font-family:inherit;}
+  .toggle button.active.ai{background:var(--purple);color:#fff;}
+  .toggle button.active.search{background:var(--mint);color:#042018;}
+  .go{margin-left:auto;border:none;cursor:pointer;font-weight:700;font-size:15px;padding:12px 26px;border-radius:12px;color:#fff;background:var(--purple);font-family:inherit;}
+  .go.search{background:var(--mint);color:#042018;}
+  .go:disabled{opacity:.5;cursor:not-allowed;}
+  .chips{margin-top:18px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;}
+  .chips .label{color:var(--muted);font-size:13px;margin-right:4px;}
+  .chip{background:var(--card-hi);border:1px solid var(--border);color:var(--text);padding:7px 14px;border-radius:999px;font-size:13px;cursor:pointer;transition:.15s;}
+  .chip:hover{border-color:var(--purple);color:#fff;}
+  #status{text-align:center;color:var(--muted);margin:26px 0 6px;min-height:20px;font-size:14px;}
+  .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:18px;margin-top:18px;}
+  @media(max-width:760px){.grid{grid-template-columns:1fr;}h1{font-size:26px;}.cfg input{width:150px;}}
+  .result{background:var(--card);border:1px solid var(--border);border-radius:14px;overflow:hidden;display:flex;flex-direction:column;}
+  .result canvas{width:100%;display:block;background:#000;}
+  .result .meta{padding:10px 12px;font-size:12px;color:var(--muted);border-top:1px solid var(--border);}
+  .result .actions{display:flex;gap:8px;padding:10px 12px;}
+  .result .actions button{flex:1;border:none;cursor:pointer;font-weight:600;font-size:13px;padding:9px 0;border-radius:9px;font-family:inherit;}
+  .btn-edit{background:var(--card-hi);color:var(--text);}
+  .btn-dl{background:var(--mint);color:#042018;}
+  .btn-use{background:var(--purple);color:#fff;}
+  .skeleton{height:260px;background:linear-gradient(90deg,#1a1d24,#232733,#1a1d24);background-size:200% 100%;animation:sh 1.2s infinite;}
+  @keyframes sh{0%{background-position:200% 0}100%{background-position:-200% 0}}
+  .overlay{position:fixed;inset:0;background:rgba(0,0,0,.7);display:none;align-items:center;justify-content:center;z-index:50;padding:20px;}
+  .overlay.open{display:flex;}
+  .editor{background:var(--card);border:1px solid var(--border);border-radius:16px;width:100%;max-width:860px;display:grid;grid-template-columns:1fr 300px;overflow:hidden;max-height:92vh;position:relative;}
+  @media(max-width:760px){.editor{grid-template-columns:1fr;}}
+  .editor .stage{background:#0a0b0e;display:flex;align-items:center;justify-content:center;padding:18px;}
+  .editor .stage canvas{max-width:100%;max-height:70vh;border-radius:8px;}
+  .editor .panel{padding:20px;overflow-y:auto;}
+  .editor .panel h3{margin:0 0 14px;}
+  .field{margin-bottom:14px;}
+  .field label{display:block;font-size:12px;color:var(--muted);margin-bottom:6px;}
+  .field textarea{width:100%;background:var(--bg);border:1px solid var(--border);color:var(--text);padding:10px;border-radius:9px;font-family:inherit;font-size:14px;outline:none;min-height:46px;resize:vertical;}
+  .row2{display:flex;gap:10px;}.row2 .field{flex:1;}
+  .range{width:100%;}
+  .editor .panel button.full{width:100%;border:none;cursor:pointer;padding:11px;border-radius:10px;font-weight:700;font-family:inherit;margin-top:4px;}
+  .b-regen{background:var(--purple);color:#fff;margin-bottom:8px;}
+  .b-save{background:var(--mint);color:#042018;}
+  .b-close{position:absolute;top:14px;right:16px;background:none;border:none;color:var(--muted);font-size:26px;cursor:pointer;z-index:2;}
+  .alts{margin-top:10px;display:flex;flex-direction:column;gap:6px;}
+  .alts .alt{background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:8px 10px;font-size:12px;cursor:pointer;}
+  .alts .alt:hover{border-color:var(--purple);}
+  .colorpick{width:100%;height:38px;background:var(--bg);border:1px solid var(--border);border-radius:9px;}
+</style>
+</head>
+<body>
+<header>
+  <div class="logo">me<span>my</span></div>
+  <div class="cfg">
+    <span class="dot" id="dot"></span>
+    <input id="apiBase" type="text" placeholder="Backend URL (your Render app)…" autocomplete="off" />
+  </div>
+</header>
+
+<main>
+  <h1>Turn any awkward situation into a meme.</h1>
+  <div class="studio">
+    <textarea id="situation" placeholder="Describe your situation… (e.g., &quot;When the client says 'quick change' on Friday at 5 PM&quot;)"></textarea>
+    <div class="controls">
+      <div class="toggle">
+        <button id="modeAI" class="active ai">✨ AI Build Meme</button>
+        <button id="modeSearch" class="search">🔍 Search Templates</button>
+      </div>
+      <button id="generate" class="go">Generate</button>
+    </div>
+    <div class="chips">
+      <span class="label">Quick situations:</span>
+      <span class="chip">Monday morning standup</span>
+      <span class="chip">Code works on the first try</span>
+      <span class="chip">Exam tomorrow, haven't studied</span>
+      <span class="chip">Salary credited</span>
+      <span class="chip">WiFi down during a call</span>
+      <span class="chip">Group project ghosting</span>
+    </div>
+  </div>
+  <div id="status"></div>
+  <div class="grid" id="grid"></div>
+</main>
+
+<div class="overlay" id="overlay">
+  <div class="editor">
+    <button class="b-close" id="editClose">&times;</button>
+    <div class="stage"><canvas id="editCanvas"></canvas></div>
+    <div class="panel">
+      <h3>Edit meme</h3>
+      <div class="field"><label>Top text</label><textarea id="editTop"></textarea></div>
+      <div class="field"><label>Bottom text</label><textarea id="editBottom"></textarea></div>
+      <div class="row2">
+        <div class="field"><label>Font size</label><input class="range" id="editSize" type="range" min="18" max="80" value="40"></div>
+        <div class="field"><label>Stroke</label><input class="range" id="editStroke" type="range" min="0" max="12" value="5"></div>
+      </div>
+      <div class="field"><label>Text color</label><input id="editColor" type="color" value="#ffffff" class="colorpick"></div>
+      <button class="full b-regen" id="editRegen">✨ Regenerate caption (5 ideas)</button>
+      <div class="alts" id="editAlts"></div>
+      <button class="full b-save" id="editSave">⬇ Download PNG</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const $ = s => document.querySelector(s);
+const state = { mode:'ai' };
+
+// ---------- Backend URL config ----------
+// Order of precedence: ?api= query param > saved value > build-time default.
+const DEFAULT_API = ""; // <- optionally hard-code your Render URL here
+const qp = new URLSearchParams(location.search).get('api');
+const apiBase = $('#apiBase'), dot = $('#dot');
+apiBase.value = (qp || localStorage.getItem('memy_api') || DEFAULT_API).replace(/\/$/,'');
+function API(){ return apiBase.value.trim().replace(/\/$/,''); }
+async function ping(){
+  dot.className='dot';
+  if(!API()){ dot.classList.add('bad'); return; }
+  try{ const r=await fetch(API()+'/api/health'); const j=await r.json(); dot.classList.add(j.ok?'ok':'bad'); }
+  catch{ dot.classList.add('bad'); }
+}
+apiBase.addEventListener('input',()=>{ localStorage.setItem('memy_api', API()); ping(); });
+if(qp) localStorage.setItem('memy_api', API());
+ping();
+
+// ---------- Mode toggle ----------
+$('#modeAI').onclick=()=>setMode('ai');
+$('#modeSearch').onclick=()=>setMode('search');
+function setMode(m){ state.mode=m;
+  $('#modeAI').classList.toggle('active',m==='ai');
+  $('#modeSearch').classList.toggle('active',m==='search');
+  const go=$('#generate'); go.classList.toggle('search',m==='search');
+  go.textContent = m==='search'?'Search':'Generate';
+}
+
+// ---------- Chips ----------
+document.querySelectorAll('.chip').forEach(c=>c.onclick=()=>{ $('#situation').value=c.textContent; run(); });
+
+// ---------- Image loading via backend proxy (keeps canvas untainted) ----------
+const imgCache={};
+function proxied(url){ return API()+'/api/img?url='+encodeURIComponent(url); }
+function loadImg(url){
+  if(imgCache[url]) return Promise.resolve(imgCache[url]);
+  return new Promise((res,rej)=>{ const im=new Image(); im.crossOrigin='anonymous';
+    im.onload=()=>{imgCache[url]=im;res(im);}; im.onerror=rej; im.src=proxied(url); });
+}
+
+// ---------- Canvas meme rendering ----------
+function drawMeme(canvas,img,opt){
+  const maxW=500, scale=img.width>maxW?maxW/img.width:1;
+  canvas.width=img.width*scale; canvas.height=img.height*scale;
+  const ctx=canvas.getContext('2d');
+  ctx.drawImage(img,0,0,canvas.width,canvas.height);
+  const fs=opt.size||Math.round(canvas.width/11);
+  ctx.textAlign='center';
+  ctx.font=`800 ${fs}px Impact,'Arial Black',sans-serif`;
+  ctx.fillStyle=opt.color||'#fff'; ctx.lineJoin='round';
+  ctx.strokeStyle='#000'; ctx.lineWidth=opt.stroke!=null?opt.stroke:Math.max(2,fs/9);
+  const wrap=(text,y,fromTop)=>{ if(!text)return;
+    const words=text.toUpperCase().split(/\s+/),lines=[]; let line='';
+    for(const w of words){ if(ctx.measureText(line+' '+w).width>canvas.width-18&&line){lines.push(line);line=w;} else line=line?line+' '+w:w; }
+    if(line)lines.push(line);
+    lines.forEach((ln,i)=>{ const yy=fromTop?(y+i*fs*1.05):(y-(lines.length-1-i)*fs*1.05);
+      if(ctx.lineWidth)ctx.strokeText(ln,canvas.width/2,yy); ctx.fillText(ln,canvas.width/2,yy); });
+  };
+  wrap(opt.top,fs+6,true);
+  wrap(opt.bottom,canvas.height-14,false);
+}
+
+function download(canvas,name){
+  const a=document.createElement('a');
+  a.download=(name||'meme').replace(/[^\w-]+/g,'_').slice(0,40)+'.png';
+  a.href=canvas.toDataURL('image/png'); a.click();
+}
+
+// ---------- Result card ----------
+function resultCard(item){
+  const div=document.createElement('div'); div.className='result';
+  const canvas=document.createElement('canvas'); div.appendChild(canvas);
+  const meta=document.createElement('div'); meta.className='meta'; meta.textContent=item.title||'Template'; div.appendChild(meta);
+  const actions=document.createElement('div'); actions.className='actions';
+  if(state.mode==='ai'){
+    actions.innerHTML=`<button class="btn-edit">Edit</button><button class="btn-dl">Download</button>`;
+    actions.querySelector('.btn-edit').onclick=()=>openEditor(item);
+    actions.querySelector('.btn-dl').onclick=()=>download(canvas,item.title);
+  }else{
+    actions.innerHTML=`<button class="btn-use">Use Template</button>`;
+    actions.querySelector('.btn-use').onclick=()=>openEditor(item);
+  }
+  div.appendChild(actions);
+  const src=item.jpg||item.gif;
+  loadImg(src).then(img=>{item.img=img;drawMeme(canvas,img,item.opt);}).catch(()=>{meta.textContent+=' (image failed)';});
+  item._canvas=canvas;
+  return div;
+}
+
+// ---------- Editor ----------
+function openEditor(item){
+  const c=$('#editCanvas');
+  item.opt=item.opt||{};
+  $('#editTop').value=item.opt.top||''; $('#editBottom').value=item.opt.bottom||'';
+  $('#editSize').value=item.opt.size||40; $('#editStroke').value=item.opt.stroke!=null?item.opt.stroke:5;
+  $('#editColor').value=item.opt.color||'#ffffff'; $('#editAlts').innerHTML='';
+  const redraw=()=>item.img&&drawMeme(c,item.img,item.opt);
+  const sync=()=>{ item.opt.top=$('#editTop').value; item.opt.bottom=$('#editBottom').value;
+    item.opt.size=+$('#editSize').value; item.opt.stroke=+$('#editStroke').value; item.opt.color=$('#editColor').value; redraw(); };
+  ['#editTop','#editBottom','#editSize','#editStroke','#editColor'].forEach(s=>$(s).oninput=sync);
+  loadImg(item.jpg||item.gif).then(img=>{item.img=img;redraw();});
+  $('#editRegen').onclick=async()=>{
+    $('#editAlts').innerHTML='<div class="alt">Thinking…</div>';
+    try{
+      const r=await fetch(API()+'/api/alts',{method:'POST',headers:{'Content-Type':'application/json'},
+        body:JSON.stringify({situation:$('#situation').value.trim(),template:item.title||''})});
+      const j=await r.json(); if(j.error)throw new Error(j.error);
+      $('#editAlts').innerHTML='';
+      (j.options||[]).forEach(o=>{ const d=document.createElement('div'); d.className='alt';
+        d.textContent=`${o.top||''} / ${o.bottom||''}`;
+        d.onclick=()=>{ $('#editTop').value=o.top||''; $('#editBottom').value=o.bottom||''; sync(); };
+        $('#editAlts').appendChild(d); });
+    }catch(e){ $('#editAlts').innerHTML=`<div class="alt">${e.message}</div>`; }
+  };
+  $('#editSave').onclick=()=>download(c,item.title);
+  $('#overlay').classList.add('open');
+}
+$('#editClose').onclick=()=>$('#overlay').classList.remove('open');
+$('#overlay').onclick=e=>{ if(e.target===$('#overlay'))$('#overlay').classList.remove('open'); };
+
+// ---------- Main run ----------
+$('#generate').onclick=run;
+async function run(){
+  const situation=$('#situation').value.trim();
+  const status=$('#status'), grid=$('#grid');
+  if(!API()){ status.textContent='⚠ Set your backend URL (top right) — deploy the /server folder to Render first.'; return; }
+  if(!situation){ status.textContent='Type a situation first.'; return; }
+  grid.innerHTML=''; const n=state.mode==='ai'?3:9;
+  for(let i=0;i<n;i++){ const s=document.createElement('div'); s.className='result'; s.innerHTML='<div class="skeleton"></div>'; grid.appendChild(s); }
+  try{
+    let items=[];
+    if(state.mode==='ai'){
+      status.textContent='✨ Asking Sarvam for the best memes…';
+      const r=await fetch(API()+'/api/ai',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({situation})});
+      const j=await r.json(); if(j.error)throw new Error(j.error);
+      status.textContent='🖼 Fetching matching reactions from KLIPY…';
+      for(const m of (j.memes||[]).slice(0,3)){
+        const kr=await fetch(API()+'/api/klipy?per_page=1&q='+encodeURIComponent(m.query||situation));
+        const kj=await kr.json(); const pic=(kj.items||[])[0];
+        if(pic) items.push({...pic, opt:{top:m.top,bottom:m.bottom}});
+      }
+    }else{
+      status.textContent='🔍 Searching templates on KLIPY…';
+      const kr=await fetch(API()+'/api/klipy?per_page=9&q='+encodeURIComponent(situation));
+      const kj=await kr.json(); if(kj.error)throw new Error(kj.error);
+      items=(kj.items||[]).map(p=>({...p,opt:{}}));
+    }
+    grid.innerHTML='';
+    if(!items.length){ status.textContent='No results — try a different situation.'; return; }
+    items.forEach(it=>grid.appendChild(resultCard(it)));
+    status.textContent = state.mode==='ai'?'Done — Edit to tweak, or Download.':'Pick a template to add your caption.';
+  }catch(e){ grid.innerHTML=''; status.textContent='⚠ '+e.message; }
+}
+</script>
+</body>
+</html>
