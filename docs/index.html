@@ -41,7 +41,9 @@
   .result{background:var(--card);border:1px solid var(--border);border-radius:14px;overflow:hidden;display:flex;flex-direction:column;position:relative;}
   .result canvas{width:100%;display:block;background:#000;}
   .badge{position:absolute;top:8px;left:8px;background:rgba(124,58,237,.92);color:#fff;font-size:10px;font-weight:700;letter-spacing:.5px;padding:3px 7px;border-radius:6px;}
-  .result .meta{padding:10px 12px;font-size:12px;color:var(--muted);border-top:1px solid var(--border);}
+  .filterbar{padding:10px 12px 0;}
+  .cardfx{width:100%;background:var(--bg);border:1px solid var(--border);color:var(--text);padding:7px 8px;border-radius:8px;font-size:12px;font-family:inherit;outline:none;cursor:pointer;}
+  .result .meta{padding:10px 12px;font-size:12px;color:var(--muted);}
   .result .actions{display:flex;gap:8px;padding:10px 12px;}
   .result .actions button{flex:1;border:none;cursor:pointer;font-weight:600;font-size:13px;padding:9px 0;border-radius:9px;font-family:inherit;}
   .btn-edit{background:var(--card-hi);color:var(--text);}
@@ -166,6 +168,13 @@
 <script>
 const $ = s => document.querySelector(s);
 const state = { mode:'ai' };
+
+// Shared filter presets (value is a CSS/canvas filter string)
+const FILTERS=[['none','No filter'],['grayscale(1)','Grayscale'],['sepia(0.8)','Sepia'],
+  ['sepia(0.4) contrast(1.1) saturate(1.3) brightness(0.95)','Vintage'],['contrast(1.5)','High contrast'],
+  ['brightness(1.3)','Bright'],['saturate(1.35) hue-rotate(-18deg) brightness(1.05)','Cool'],
+  ['saturate(1.4) hue-rotate(15deg) brightness(1.05)','Warm'],['grayscale(1) contrast(1.4)','B&W punch'],['invert(1)','Invert']];
+function filterOptions(sel){ return FILTERS.map(([v,l])=>`<option value="${v}"${v===(sel||'none')?' selected':''}>${l}</option>`).join(''); }
 
 // ---------- Backend URL config ----------
 const DEFAULT_API = "https://memy-backend.onrender.com"; // Render backend (override via the box or ?api=)
@@ -370,6 +379,10 @@ function resultCard(item){
         try{ await copyPng(data,item.opt, item.ctrl?item.ctrl.frame:0); cp.textContent='✓'; }
         catch(e){ cp.textContent = e.message==='unsupported'?'✕':'✕'; }
         setTimeout(()=>{cp.textContent=o;},1400); };
+      const fb=document.createElement('div'); fb.className='filterbar';
+      fb.innerHTML=`<select class="cardfx">${filterOptions(item.opt.filter)}</select>`;
+      div.insertBefore(fb, meta);
+      fb.querySelector('.cardfx').onchange=e=>{ item.opt.filter=e.target.value; if(item.ctrl)item.ctrl.redraw(); };
     }else{
       actions.innerHTML=`<button class="btn-use">Use Template</button>`;
       actions.querySelector('.btn-use').onclick=()=>openEditor(item);
