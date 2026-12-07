@@ -46,6 +46,7 @@
   .result .actions button{flex:1;border:none;cursor:pointer;font-weight:600;font-size:13px;padding:9px 0;border-radius:9px;font-family:inherit;}
   .btn-edit{background:var(--card-hi);color:var(--text);}
   .btn-dl{background:var(--mint);color:#042018;}
+  .btn-copy2{background:var(--card-hi);color:var(--text);}
   .btn-use{background:var(--purple);color:#fff;}
   button:disabled{opacity:.6;cursor:progress;}
   .skeleton{height:260px;background:linear-gradient(90deg,#1a1d24,#232733,#1a1d24);background-size:200% 100%;animation:sh 1.2s infinite;}
@@ -358,12 +359,17 @@ function resultCard(item){
     badge.textContent = data.animated ? 'GIF' : 'IMG'; badge.style.display='block';
     item.ctrl=mountMeme(canvas, data, item.opt, 420);
     if(state.mode==='ai'){
-      actions.innerHTML=`<button class="btn-edit">Edit</button><button class="btn-dl">${data.animated?'Download GIF':'Download'}</button>`;
+      actions.innerHTML=`<button class="btn-edit">Edit</button><button class="btn-dl">${data.animated?'GIF':'PNG'}</button><button class="btn-copy2">Copy</button>`;
       actions.querySelector('.btn-edit').onclick=()=>openEditor(item);
       const dl=actions.querySelector('.btn-dl');
-      dl.onclick=async()=>{ dl.disabled=true; const o=dl.textContent; dl.textContent='Rendering…';
+      dl.onclick=async()=>{ dl.disabled=true; const o=dl.textContent; dl.textContent='…';
         try{ if(data.animated) await exportGif(data,item.opt,item.title); else exportPng(data,item.opt,item.title); }
         catch(e){ alert('Export failed: '+e.message); } dl.textContent=o; dl.disabled=false; };
+      const cp=actions.querySelector('.btn-copy2');
+      cp.onclick=async()=>{ const o=cp.textContent;
+        try{ await copyPng(data,item.opt, item.ctrl?item.ctrl.frame:0); cp.textContent='✓'; }
+        catch(e){ cp.textContent = e.message==='unsupported'?'✕':'✕'; }
+        setTimeout(()=>{cp.textContent=o;},1400); };
     }else{
       actions.innerHTML=`<button class="btn-use">Use Template</button>`;
       actions.querySelector('.btn-use').onclick=()=>openEditor(item);
