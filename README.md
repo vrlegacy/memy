@@ -46,30 +46,16 @@ To bake it in for everyone, either:
 | `/api/gallery` | GET | List saved memes |
 | `/api/gallery?id=&path=` | DELETE | Delete a saved meme |
 
-## 3. (Optional) Saved gallery with Supabase
+## 3. (Optional) Saved gallery with Postgres
 
-Uploading your own image/GIF works with no setup. To enable **cloud Save / Saved gallery**, add a Supabase project:
+Uploading your own image/GIF works with no setup. To enable **cloud Save / Saved gallery**, give the backend a Postgres database — that's the only thing required.
 
-1. Create a free project at [supabase.com](https://supabase.com). Copy the **Project URL** and the **service_role** key (Settings → API). The service key is secret — it only goes in the Render backend.
-2. **Storage → New bucket** → name it `memes`, mark it **Public**.
-3. **SQL Editor** → run:
-   ```sql
-   create table if not exists memes (
-     id uuid primary key default gen_random_uuid(),
-     title text,
-     type text,
-     path text,
-     url text,
-     created_at timestamptz default now()
-   );
-   ```
-4. In Render → your service → **Environment**, add:
-   - `SUPABASE_URL` = your Project URL (e.g. `https://abcd.supabase.co`)
-   - `SUPABASE_SERVICE_KEY` = the service_role key
-   - (optional) `SUPABASE_BUCKET` = `memes`
-5. Redeploy. `GET /api/health` now shows `"supabase": true`, and Save / Saved light up.
+1. Get a Postgres connection string (e.g. a free [Supabase](https://supabase.com) project → Settings → Database → Connection string, or [Neon](https://neon.tech)). It looks like `postgresql://user:pass@host:5432/dbname`.
+2. In Render → your service → **Environment**, add:
+   - `DATABASE_URL` = that connection string
+3. Redeploy. The backend auto-creates the `memes` table on startup. `GET /api/health` now shows `"db": true`, and Save / Saved light up.
 
-> The backend uses the service key, which bypasses row-level security — no extra policies needed. The bucket is public so saved memes are viewable by URL.
+> Image bytes and metadata are stored in one `memes` table; the backend serves each saved meme at `/api/gallery/:id/image`. No storage bucket, service key, or SQL to run — the table is created automatically. SSL is enabled for the DB connection.
 
 ## Run locally
 
