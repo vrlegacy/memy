@@ -130,7 +130,7 @@ const state = { mode:'ai' };
 
 // ---------- Backend URL config ----------
 // Order of precedence: ?api= query param > saved value > build-time default.
-const DEFAULT_API = ""; // <- optionally hard-code your Render URL here
+const DEFAULT_API = "https://memy-backend.onrender.com"; // Render backend (override via the box or ?api=)
 const qp = new URLSearchParams(location.search).get('api');
 const apiBase = $('#apiBase'), dot = $('#dot');
 apiBase.value = (qp || localStorage.getItem('memy_api') || DEFAULT_API).replace(/\/$/,'');
