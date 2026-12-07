@@ -88,12 +88,27 @@
   .numfx{flex:1;min-width:0;background:var(--bg);border:1px solid var(--border);color:var(--text);padding:9px;border-radius:9px;font-family:inherit;font-size:14px;outline:none;}
   .sizerow .x{color:var(--muted);}
   .lock{display:flex;align-items:center;gap:4px;font-size:12px;color:var(--muted);white-space:nowrap;}
+  .navbtn{background:var(--card-hi);border:1px solid var(--border);color:var(--text);padding:8px 12px;border-radius:10px;font-size:13px;font-weight:600;font-family:inherit;cursor:pointer;}
+  .navbtn:hover{border-color:var(--purple);}
+  .ghostbtn{background:var(--bg);border:1px solid var(--border);color:var(--text);padding:12px 16px;border-radius:12px;font-size:14px;font-weight:600;font-family:inherit;cursor:pointer;}
+  .ghostbtn:hover{border-color:var(--purple);}
+  .b-save2{background:var(--purple);color:#fff;}
+  .gallery{background:var(--card);border:1px solid var(--border);border-radius:16px;width:100%;max-width:920px;max-height:88vh;overflow:auto;padding:22px;position:relative;}
+  .gallery h3{margin:0 0 4px;}
+  .galgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:14px;margin-top:12px;}
+  .galcard{background:var(--bg);border:1px solid var(--border);border-radius:12px;overflow:hidden;}
+  .galcard img{width:100%;display:block;background:#000;}
+  .galcard .gactions{display:flex;gap:6px;padding:8px;}
+  .galcard .gactions a,.galcard .gactions button{flex:1;text-align:center;text-decoration:none;border:none;cursor:pointer;font-size:12px;font-weight:600;font-family:inherit;padding:7px 0;border-radius:7px;}
+  .g-dl{background:var(--mint);color:#042018;}
+  .g-del{background:#3a2330;color:#ff6b6b;}
 </style>
 </head>
 <body>
 <header>
   <div class="logo">me<span>my</span></div>
   <div class="cfg">
+    <button id="openGallery" class="navbtn">💾 Saved</button>
     <span class="dot" id="dot"></span>
     <input id="apiBase" type="text" placeholder="Backend URL (your Render app)…" autocomplete="off" />
   </div>
@@ -108,6 +123,8 @@
         <button id="modeAI" class="active ai">✨ AI Build Meme</button>
         <button id="modeSearch" class="search">🔍 Search Templates</button>
       </div>
+      <button id="uploadBtn" class="ghostbtn" type="button" title="Use your own image or GIF">⬆ Upload</button>
+      <input id="fileInput" type="file" accept="image/png,image/jpeg,image/gif,image/webp" hidden>
       <select id="globalFilter" class="selectbar" title="Apply a filter to new results"></select>
       <button id="generate" class="go">Generate</button>
     </div>
@@ -176,7 +193,17 @@
         <button class="b-png" id="editPng">⬇ PNG</button>
         <button class="b-copy" id="editCopy" title="Copy a PNG still to the clipboard">⧉ Copy</button>
       </div>
+      <button class="full b-save2" id="editSave">💾 Save to gallery</button>
     </div>
+  </div>
+</div>
+
+<div class="overlay" id="galleryOverlay">
+  <div class="gallery">
+    <button class="b-close" id="galClose">&times;</button>
+    <h3>Saved memes</h3>
+    <p class="hint" id="galStatus"></p>
+    <div class="galgrid" id="galGrid"></div>
   </div>
 </div>
 
@@ -225,20 +252,61 @@ $('#globalFilter').innerHTML=filterOptions('none');
 // ---------- Chips ----------
 document.querySelectorAll('.chip').forEach(c=>c.onclick=()=>{ $('#situation').value=c.textContent; run(); });
 
+// ---------- Upload your own image / GIF ----------
+$('#uploadBtn').onclick=()=>$('#fileInput').click();
+$('#fileInput').onchange=e=>{
+  const f=e.target.files&&e.target.files[0]; if(!f)return;
+  const url=URL.createObjectURL(f), isGif=(f.type==='image/gif');
+  const title=(f.name||'upload').replace(/\.[^.]+$/,'').slice(0,60)||'upload';
+  e.target.value='';
+  openEditor({ title, gif:isGif?url:null, jpg:url, opt:{layout:'classic', filter:$('#globalFilter').value||'none'} });
+};
+
+// ---------- Saved gallery (cloud) ----------
+$('#openGallery').onclick=openGallery;
+$('#galClose').onclick=()=>$('#galleryOverlay').classList.remove('open');
+$('#galleryOverlay').onclick=e=>{ if(e.target===$('#galleryOverlay'))$('#galleryOverlay').classList.remove('open'); };
+async function openGallery(){
+  $('#galleryOverlay').classList.add('open');
+  const grid=$('#galGrid'), st=$('#galStatus'); grid.innerHTML=''; st.textContent='Loading…';
+  if(!API()){ st.textContent='Set your backend URL first (top right).'; return; }
+  try{
+    const r=await fetch(API()+'/api/gallery'); const j=await r.json();
+    if(j.error) throw new Error(j.error);
+    if(j.configured===false){ st.textContent='Cloud saving isn’t set up yet — add your Supabase keys to the backend.'; return; }
+    const items=j.items||[];
+    st.textContent = items.length ? `${items.length} saved meme${items.length>1?'s':''}` : 'No saved memes yet — make one and hit “Save to gallery”.';
+    items.forEach(it=>{
+      const card=document.createElement('div'); card.className='galcard';
+      const safe=(it.title||'meme').replace(/[<>"]/g,'');
+      card.innerHTML=`<img src="${it.url}" alt="${safe}" loading="lazy">`+
+        `<div class="gactions"><a class="g-dl" href="${it.url}" download="${safe}.${it.type||'png'}" target="_blank" rel="noopener">Download</a>`+
+        `<button class="g-del">Delete</button></div>`;
+      card.querySelector('.g-del').onclick=async()=>{ if(!confirm('Delete this saved meme?'))return;
+        try{ const d=await fetch(API()+`/api/gallery?id=${encodeURIComponent(it.id)}&path=${encodeURIComponent(it.path||'')}`,{method:'DELETE'});
+          if(!d.ok) throw new Error('delete '+d.status); openGallery(); }
+        catch(e){ alert('Delete failed: '+e.message); } };
+      grid.appendChild(card);
+    });
+  }catch(e){ st.textContent='⚠ '+e.message; }
+}
+
 // ---------- Image / frame loading via backend proxy ----------
 function proxied(url){ return API()+'/api/img?url='+encodeURIComponent(url); }
+// Local uploads (blob:/data:) load directly; remote KLIPY images go through the proxy (CORS-safe canvas).
+function srcUrl(url){ return /^(blob:|data:)/.test(url) ? url : proxied(url); }
 const imgCache={}, framesCache={};
 function loadImg(url){
   if(imgCache[url]) return Promise.resolve(imgCache[url]);
   return new Promise((res,rej)=>{ const im=new Image(); im.crossOrigin='anonymous';
-    im.onload=()=>{imgCache[url]=im;res(im);}; im.onerror=rej; im.src=proxied(url); });
+    im.onload=()=>{imgCache[url]=im;res(im);}; im.onerror=rej; im.src=srcUrl(url); });
 }
 async function loadFrames(gifUrl, jpgUrl){
   const key = gifUrl || jpgUrl;
   if(framesCache[key]) return framesCache[key];
   try{
     if(!('ImageDecoder' in window) || !gifUrl) throw new Error('no ImageDecoder');
-    const buf = await (await fetch(proxied(gifUrl))).arrayBuffer();
+    const buf = await (await fetch(srcUrl(gifUrl))).arrayBuffer();
     const dec = new ImageDecoder({ data: buf, type: 'image/gif' });
     await dec.tracks.ready;
     const n = dec.tracks.selectedTrack.frameCount || 1;
@@ -348,13 +416,28 @@ async function gifWorker(){ if(_workerUrl) return _workerUrl;
   _workerUrl=URL.createObjectURL(new Blob([await r.text()],{type:'application/javascript'})); return _workerUrl; }
 function safeName(n){ return (n||'meme').replace(/[^\w-]+/g,'_').slice(0,40); }
 
-async function exportGif(data, opt, name){
+async function renderGifBlob(data, opt){
   if(!window.GIF) throw new Error('GIF encoder not loaded');
   const L=computeLayout(data,500,opt);
   const gif=new GIF({workers:2, quality:10, width:L.W, height:L.H, workerScript:await gifWorker(), repeat:0});
   const tmp=document.createElement('canvas'); tmp.width=L.W; tmp.height=L.H; const tctx=tmp.getContext('2d');
   for(const f of data.frames){ tctx.clearRect(0,0,L.W,L.H); paint(tctx,L,f.canvas,opt,null); gif.addFrame(tctx,{copy:true, delay:f.delay||100}); }
-  await new Promise((res,rej)=>{ gif.on('finished',b=>{ const a=document.createElement('a'); a.download=safeName(name)+'.gif'; a.href=URL.createObjectURL(b); a.click(); res(); }); gif.on('abort',rej); gif.render(); });
+  return await new Promise((res,rej)=>{ gif.on('finished',res); gif.on('abort',rej); gif.render(); });
+}
+function downloadBlob(blob,name){ const a=document.createElement('a'); a.download=name; a.href=URL.createObjectURL(blob); a.click(); }
+const blobToDataUrl=b=>new Promise((res,rej)=>{ const fr=new FileReader(); fr.onload=()=>res(fr.result); fr.onerror=rej; fr.readAsDataURL(b); });
+async function exportGif(data, opt, name){ downloadBlob(await renderGifBlob(data,opt), safeName(name)+'.gif'); }
+
+// ---------- Save to cloud gallery (via backend -> Supabase) ----------
+async function saveMeme(data, opt, title, animated){
+  let dataUrl, type;
+  if(animated){ dataUrl=await blobToDataUrl(await renderGifBlob(data,opt)); type='gif'; }
+  else { dataUrl=renderPngCanvas(data,opt,0).toDataURL('image/png'); type='png'; }
+  const r=await fetch(API()+'/api/save',{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({title:title||'meme', type, dataUrl})});
+  const j=await r.json().catch(()=>({error:'bad response'}));
+  if(!r.ok || j.error) throw new Error(j.error||('save failed '+r.status));
+  return j;
 }
 function renderPngCanvas(data, opt, frameIdx){
   const L=computeLayout(data,500,opt);
@@ -475,6 +558,10 @@ function openEditor(item){
   $('#editGif').onclick=async()=>{ const b=$('#editGif'); b.disabled=true; const o=b.textContent; b.textContent='Rendering…';
     try{ await exportGif(item.data,item.opt,item.title); }catch(e){ alert('GIF export failed: '+e.message); } b.textContent=o; b.disabled=false; };
   $('#editPng').onclick=()=>exportPng(item.data,item.opt,item.title, editCtrl?editCtrl.frame:0);
+  $('#editSave').onclick=async()=>{ const b=$('#editSave'); const o=b.textContent; b.disabled=true; b.textContent='Saving…';
+    try{ await saveMeme(item.data,item.opt,item.title, item.data&&item.data.animated); b.textContent='✓ Saved to gallery'; }
+    catch(e){ b.textContent='✕ '+e.message.slice(0,42); }
+    setTimeout(()=>{b.textContent=o;b.disabled=false;},2000); };
   $('#editCopy').onclick=async()=>{ const b=$('#editCopy'); const o=b.textContent;
     try{ await copyPng(item.data,item.opt, editCtrl?editCtrl.frame:0); b.textContent='✓ Copied!'; }
     catch(e){ b.textContent = e.message==='unsupported' ? '✕ Unsupported' : '✕ Blocked'; }
