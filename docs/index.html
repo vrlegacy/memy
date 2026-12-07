@@ -79,6 +79,7 @@
   .alts .alt{background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:8px 10px;font-size:12px;cursor:pointer;}
   .alts .alt:hover{border-color:var(--purple);}
   .colorpick{width:100%;height:38px;background:var(--bg);border:1px solid var(--border);border-radius:9px;}
+  .selectfx{width:100%;background:var(--bg);border:1px solid var(--border);color:var(--text);padding:10px;border-radius:9px;font-family:inherit;font-size:14px;outline:none;}
 </style>
 </head>
 <body>
@@ -136,6 +137,20 @@
         <div class="field"><label>Stroke</label><input class="range" id="editStroke" type="range" min="0" max="12" value="5"></div>
       </div>
       <div class="field"><label>Text color</label><input id="editColor" type="color" value="#ffffff" class="colorpick"></div>
+      <div class="field"><label>Image filter</label>
+        <select id="editFilter" class="selectfx">
+          <option value="none">None</option>
+          <option value="grayscale(1)">Grayscale</option>
+          <option value="sepia(0.8)">Sepia</option>
+          <option value="sepia(0.4) contrast(1.1) saturate(1.3) brightness(0.95)">Vintage</option>
+          <option value="contrast(1.5)">High contrast</option>
+          <option value="brightness(1.3)">Bright</option>
+          <option value="saturate(1.35) hue-rotate(-18deg) brightness(1.05)">Cool</option>
+          <option value="saturate(1.4) hue-rotate(15deg) brightness(1.05)">Warm</option>
+          <option value="grayscale(1) contrast(1.4)">B&amp;W punch</option>
+          <option value="invert(1)">Invert</option>
+        </select>
+      </div>
       <button class="full b-regen" id="editRegen">✨ Regenerate caption (5 ideas)</button>
       <div class="alts" id="editAlts"></div>
       <div class="saverow">
@@ -265,7 +280,9 @@ function drawOverlays(ctx, region, opt, boxCanvas, skipTop){
 // ---------- Paint one composited frame (frame + header bar + overlays) ----------
 function paint(ctx, L, frameCanvas, opt, boxCanvas){
   if(L.header){ ctx.fillStyle='#ffffff'; ctx.fillRect(0,0,L.W,L.headerH); }
+  ctx.filter = (opt.filter && opt.filter!=='none') ? opt.filter : 'none';
   ctx.drawImage(frameCanvas, 0, L.headerH, L.imgW, L.imgH);
+  ctx.filter='none'; // text/header never filtered
   if(L.header){
     ctx.fillStyle='#0b0b0b'; ctx.textAlign='center'; ctx.textBaseline='alphabetic'; ctx.lineWidth=0;
     ctx.font=`700 ${L.hf}px Arial,'Helvetica Neue',sans-serif`;
@@ -361,7 +378,7 @@ function openEditor(item){
   const c=$('#editCanvas'); item.opt=item.opt||{}; if(!item.opt.layout) item.opt.layout='classic';
   $('#editTop').value=item.opt.top||''; $('#editBottom').value=item.opt.bottom||'';
   $('#editSize').value=item.opt.size||40; $('#editStroke').value=item.opt.stroke!=null?item.opt.stroke:5;
-  $('#editColor').value=item.opt.color||'#ffffff'; $('#editAlts').innerHTML='';
+  $('#editColor').value=item.opt.color||'#ffffff'; $('#editFilter').value=item.opt.filter||'none'; $('#editAlts').innerHTML='';
   applyLayoutUI(item.opt.layout);
   if(editCtrl){ editCtrl.stop(); const k=activeControllers.indexOf(editCtrl); if(k>=0)activeControllers.splice(k,1); editCtrl=null; }
 
@@ -370,8 +387,10 @@ function openEditor(item){
 
   const sync=()=>{ item.opt.top=$('#editTop').value; item.opt.bottom=$('#editBottom').value;
     item.opt.size=+$('#editSize').value; item.opt.stroke=+$('#editStroke').value; item.opt.color=$('#editColor').value;
+    item.opt.filter=$('#editFilter').value;
     if(editCtrl) editCtrl.relayout(); };
-  ['#editTop','#editBottom','#editSize','#editStroke','#editColor'].forEach(s=>$(s).oninput=sync);
+  ['#editTop','#editBottom','#editSize','#editStroke','#editColor','#editFilter'].forEach(s=>$(s).oninput=sync);
+  $('#editFilter').onchange=sync;
 
   // layout toggle
   document.querySelectorAll('#layoutSeg button').forEach(b=>b.onclick=()=>{
