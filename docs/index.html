@@ -4,6 +4,7 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>memy — situation to meme</title>
+<script src="https://cdn.jsdelivr.net/npm/gif.js@0.2.0/dist/gif.js"></script>
 <style>
   :root{--bg:#0F1115;--card:#1A1D24;--card-hi:#232733;--border:#2A2F3A;--text:#E7EAF0;--muted:#8A90A0;--purple:#7C3AED;--mint:#10B981;}
   *{box-sizing:border-box;}
@@ -37,24 +38,27 @@
   #status{text-align:center;color:var(--muted);margin:26px 0 6px;min-height:20px;font-size:14px;}
   .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:18px;margin-top:18px;}
   @media(max-width:760px){.grid{grid-template-columns:1fr;}h1{font-size:26px;}.cfg input{width:150px;}}
-  .result{background:var(--card);border:1px solid var(--border);border-radius:14px;overflow:hidden;display:flex;flex-direction:column;}
+  .result{background:var(--card);border:1px solid var(--border);border-radius:14px;overflow:hidden;display:flex;flex-direction:column;position:relative;}
   .result canvas{width:100%;display:block;background:#000;}
+  .badge{position:absolute;top:8px;left:8px;background:rgba(124,58,237,.92);color:#fff;font-size:10px;font-weight:700;letter-spacing:.5px;padding:3px 7px;border-radius:6px;}
   .result .meta{padding:10px 12px;font-size:12px;color:var(--muted);border-top:1px solid var(--border);}
   .result .actions{display:flex;gap:8px;padding:10px 12px;}
   .result .actions button{flex:1;border:none;cursor:pointer;font-weight:600;font-size:13px;padding:9px 0;border-radius:9px;font-family:inherit;}
   .btn-edit{background:var(--card-hi);color:var(--text);}
   .btn-dl{background:var(--mint);color:#042018;}
   .btn-use{background:var(--purple);color:#fff;}
+  button:disabled{opacity:.6;cursor:progress;}
   .skeleton{height:260px;background:linear-gradient(90deg,#1a1d24,#232733,#1a1d24);background-size:200% 100%;animation:sh 1.2s infinite;}
   @keyframes sh{0%{background-position:200% 0}100%{background-position:-200% 0}}
   .overlay{position:fixed;inset:0;background:rgba(0,0,0,.7);display:none;align-items:center;justify-content:center;z-index:50;padding:20px;}
   .overlay.open{display:flex;}
-  .editor{background:var(--card);border:1px solid var(--border);border-radius:16px;width:100%;max-width:860px;display:grid;grid-template-columns:1fr 300px;overflow:hidden;max-height:92vh;position:relative;}
+  .editor{background:var(--card);border:1px solid var(--border);border-radius:16px;width:100%;max-width:880px;display:grid;grid-template-columns:1fr 300px;overflow:hidden;max-height:92vh;position:relative;}
   @media(max-width:760px){.editor{grid-template-columns:1fr;}}
   .editor .stage{background:#0a0b0e;display:flex;align-items:center;justify-content:center;padding:18px;}
-  .editor .stage canvas{max-width:100%;max-height:70vh;border-radius:8px;}
+  .editor .stage canvas{max-width:100%;max-height:70vh;border-radius:8px;touch-action:none;cursor:grab;}
   .editor .panel{padding:20px;overflow-y:auto;}
-  .editor .panel h3{margin:0 0 14px;}
+  .editor .panel h3{margin:0 0 4px;}
+  .hint{font-size:12px;color:var(--muted);margin:0 0 14px;}
   .field{margin-bottom:14px;}
   .field label{display:block;font-size:12px;color:var(--muted);margin-bottom:6px;}
   .field textarea{width:100%;background:var(--bg);border:1px solid var(--border);color:var(--text);padding:10px;border-radius:9px;font-family:inherit;font-size:14px;outline:none;min-height:46px;resize:vertical;}
@@ -62,7 +66,10 @@
   .range{width:100%;}
   .editor .panel button.full{width:100%;border:none;cursor:pointer;padding:11px;border-radius:10px;font-weight:700;font-family:inherit;margin-top:4px;}
   .b-regen{background:var(--purple);color:#fff;margin-bottom:8px;}
-  .b-save{background:var(--mint);color:#042018;}
+  .saverow{display:flex;gap:8px;margin-top:6px;}
+  .saverow button{flex:1;border:none;cursor:pointer;padding:11px;border-radius:10px;font-weight:700;font-family:inherit;}
+  .b-gif{background:var(--mint);color:#042018;}
+  .b-png{background:var(--card-hi);color:var(--text);}
   .b-close{position:absolute;top:14px;right:16px;background:none;border:none;color:var(--muted);font-size:26px;cursor:pointer;z-index:2;}
   .alts{margin-top:10px;display:flex;flex-direction:column;gap:6px;}
   .alts .alt{background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:8px 10px;font-size:12px;cursor:pointer;}
@@ -110,6 +117,7 @@
     <div class="stage"><canvas id="editCanvas"></canvas></div>
     <div class="panel">
       <h3>Edit meme</h3>
+      <p class="hint">✋ Drag the text on the image to move it.</p>
       <div class="field"><label>Top text</label><textarea id="editTop"></textarea></div>
       <div class="field"><label>Bottom text</label><textarea id="editBottom"></textarea></div>
       <div class="row2">
@@ -119,7 +127,10 @@
       <div class="field"><label>Text color</label><input id="editColor" type="color" value="#ffffff" class="colorpick"></div>
       <button class="full b-regen" id="editRegen">✨ Regenerate caption (5 ideas)</button>
       <div class="alts" id="editAlts"></div>
-      <button class="full b-save" id="editSave">⬇ Download PNG</button>
+      <div class="saverow">
+        <button class="b-gif" id="editGif">⬇ GIF</button>
+        <button class="b-png" id="editPng">⬇ PNG</button>
+      </div>
     </div>
   </div>
 </div>
@@ -129,7 +140,6 @@ const $ = s => document.querySelector(s);
 const state = { mode:'ai' };
 
 // ---------- Backend URL config ----------
-// Order of precedence: ?api= query param > saved value > build-time default.
 const DEFAULT_API = "https://memy-backend.onrender.com"; // Render backend (override via the box or ?api=)
 const qp = new URLSearchParams(location.search).get('api');
 const apiBase = $('#apiBase'), dot = $('#dot');
@@ -158,76 +168,169 @@ function setMode(m){ state.mode=m;
 // ---------- Chips ----------
 document.querySelectorAll('.chip').forEach(c=>c.onclick=()=>{ $('#situation').value=c.textContent; run(); });
 
-// ---------- Image loading via backend proxy (keeps canvas untainted) ----------
-const imgCache={};
+// ---------- Image / frame loading via backend proxy ----------
 function proxied(url){ return API()+'/api/img?url='+encodeURIComponent(url); }
+const imgCache={}, framesCache={};
 function loadImg(url){
   if(imgCache[url]) return Promise.resolve(imgCache[url]);
   return new Promise((res,rej)=>{ const im=new Image(); im.crossOrigin='anonymous';
     im.onload=()=>{imgCache[url]=im;res(im);}; im.onerror=rej; im.src=proxied(url); });
 }
-
-// ---------- Canvas meme rendering ----------
-function drawMeme(canvas,img,opt){
-  const maxW=500, scale=img.width>maxW?maxW/img.width:1;
-  canvas.width=img.width*scale; canvas.height=img.height*scale;
-  const ctx=canvas.getContext('2d');
-  ctx.drawImage(img,0,0,canvas.width,canvas.height);
-  const fs=opt.size||Math.round(canvas.width/11);
-  ctx.textAlign='center';
-  ctx.font=`800 ${fs}px Impact,'Arial Black',sans-serif`;
-  ctx.fillStyle=opt.color||'#fff'; ctx.lineJoin='round';
-  ctx.strokeStyle='#000'; ctx.lineWidth=opt.stroke!=null?opt.stroke:Math.max(2,fs/9);
-  const wrap=(text,y,fromTop)=>{ if(!text)return;
-    const words=text.toUpperCase().split(/\s+/),lines=[]; let line='';
-    for(const w of words){ if(ctx.measureText(line+' '+w).width>canvas.width-18&&line){lines.push(line);line=w;} else line=line?line+' '+w:w; }
-    if(line)lines.push(line);
-    lines.forEach((ln,i)=>{ const yy=fromTop?(y+i*fs*1.05):(y-(lines.length-1-i)*fs*1.05);
-      if(ctx.lineWidth)ctx.strokeText(ln,canvas.width/2,yy); ctx.fillText(ln,canvas.width/2,yy); });
-  };
-  wrap(opt.top,fs+6,true);
-  wrap(opt.bottom,canvas.height-14,false);
+// Decode an animated GIF into full composited frames (uses the browser's ImageDecoder; falls back to a still).
+async function loadFrames(gifUrl, jpgUrl){
+  const key = gifUrl || jpgUrl;
+  if(framesCache[key]) return framesCache[key];
+  try{
+    if(!('ImageDecoder' in window) || !gifUrl) throw new Error('no ImageDecoder');
+    const buf = await (await fetch(proxied(gifUrl))).arrayBuffer();
+    const dec = new ImageDecoder({ data: buf, type: 'image/gif' });
+    await dec.tracks.ready;
+    const n = dec.tracks.selectedTrack.frameCount || 1;
+    const frames = []; let W=0, H=0;
+    for(let i=0;i<n;i++){
+      const { image } = await dec.decode({ frameIndex: i });
+      W = image.displayWidth || image.codedWidth; H = image.displayHeight || image.codedHeight;
+      const snap = document.createElement('canvas'); snap.width=W; snap.height=H;
+      snap.getContext('2d').drawImage(image, 0, 0);
+      const delay = image.duration ? Math.max(20, image.duration/1000) : 100; // µs -> ms
+      frames.push({ canvas: snap, delay });
+      if(image.close) image.close();
+    }
+    const data = { frames, W, H, animated: n>1 };
+    framesCache[key] = data; return data;
+  }catch(e){
+    const img = await loadImg(jpgUrl || gifUrl);
+    const snap = document.createElement('canvas'); snap.width=img.width; snap.height=img.height;
+    snap.getContext('2d').drawImage(img,0,0);
+    const data = { frames:[{canvas:snap,delay:100}], W:img.width, H:img.height, animated:false };
+    framesCache[key] = data; return data;
+  }
 }
 
-function download(canvas,name){
-  const a=document.createElement('a');
-  a.download=(name||'meme').replace(/[^\w-]+/g,'_').slice(0,40)+'.png';
-  a.href=canvas.toDataURL('image/png'); a.click();
+// ---------- Text rendering (shared by preview, PNG and GIF frames) ----------
+function layout(ctx,text,maxWidth){
+  const words=(text||'').toUpperCase().split(/\s+/).filter(Boolean), lines=[]; let line='';
+  for(const w of words){ if(ctx.measureText((line?line+' ':'')+w).width>maxWidth && line){lines.push(line);line=w;} else line=line?line+' '+w:w; }
+  if(line)lines.push(line); return lines;
+}
+function drawText(ctx,W,H,opt,boxCanvas){
+  const fs = opt.size || Math.round(W/11);
+  ctx.textAlign='center'; ctx.textBaseline='alphabetic';
+  ctx.font=`800 ${fs}px Impact,'Arial Black',Haettenschweiler,sans-serif`;
+  ctx.fillStyle=opt.color||'#fff'; ctx.lineJoin='round';
+  ctx.strokeStyle='#000'; ctx.lineWidth=opt.stroke!=null?opt.stroke:Math.max(2,fs/9);
+  const boxes={};
+  const block=(text,pos,key)=>{
+    if(!text){ boxes[key]=null; return; }
+    const lines=layout(ctx,text,W-16), lineH=fs*1.06, totalH=lines.length*lineH;
+    const cx=pos.x*W, cy=pos.y*H; let mw=0;
+    lines.forEach((ln,i)=>{ const yy=cy-totalH/2+fs*0.82+i*lineH;
+      if(ctx.lineWidth)ctx.strokeText(ln,cx,yy); ctx.fillText(ln,cx,yy);
+      mw=Math.max(mw,ctx.measureText(ln).width); });
+    boxes[key]={x0:cx-mw/2-8,y0:cy-totalH/2-6,x1:cx+mw/2+8,y1:cy+totalH/2+6};
+  };
+  block(opt.top, opt.topPos||{x:0.5,y:0.12}, 'top');
+  block(opt.bottom, opt.bottomPos||{x:0.5,y:0.88}, 'bottom');
+  if(boxCanvas) boxCanvas._boxes=boxes;
+}
+
+// ---------- Animated player bound to a display canvas ----------
+const activeControllers = [];
+function mountMeme(displayCanvas, data, opt, maxW){
+  maxW = maxW || 500;
+  const scale = data.W>maxW ? maxW/data.W : 1;
+  const dw=Math.round(data.W*scale), dh=Math.round(data.H*scale);
+  displayCanvas.width=dw; displayCanvas.height=dh;
+  const ctx=displayCanvas.getContext('2d');
+  let i=0, raf=null, last=performance.now(), acc=0;
+  const render=()=>{ ctx.clearRect(0,0,dw,dh); ctx.drawImage(data.frames[i].canvas,0,0,dw,dh); drawText(ctx,dw,dh,opt,displayCanvas); };
+  const tick=(t)=>{ acc+=t-last; last=t;
+    if(acc>=(data.frames[i].delay||100)){ acc=0; i=(i+1)%data.frames.length; }
+    render(); raf=requestAnimationFrame(tick); };
+  render();
+  if(data.frames.length>1){ raf=requestAnimationFrame(tick); }
+  const ctrl={ stop(){ if(raf)cancelAnimationFrame(raf); }, redraw:render, data, opt, dw, dh, get frame(){return i;} };
+  activeControllers.push(ctrl); return ctrl;
+}
+function stopAll(){ while(activeControllers.length){ activeControllers.pop().stop(); } }
+
+// ---------- Export: GIF (animated) + PNG (current frame) ----------
+let _workerUrl=null;
+async function gifWorker(){ if(_workerUrl) return _workerUrl;
+  const r=await fetch('https://cdn.jsdelivr.net/npm/gif.js@0.2.0/dist/gif.worker.js');
+  _workerUrl=URL.createObjectURL(new Blob([await r.text()],{type:'application/javascript'})); return _workerUrl; }
+function safeName(n){ return (n||'meme').replace(/[^\w-]+/g,'_').slice(0,40); }
+
+async function exportGif(data, opt, name){
+  if(!window.GIF) throw new Error('GIF encoder not loaded');
+  const scale=data.W>500?500/data.W:1, dw=Math.round(data.W*scale), dh=Math.round(data.H*scale);
+  const gif=new GIF({workers:2, quality:10, width:dw, height:dh, workerScript:await gifWorker(), repeat:0});
+  const tmp=document.createElement('canvas'); tmp.width=dw; tmp.height=dh; const tctx=tmp.getContext('2d');
+  for(const f of data.frames){ tctx.clearRect(0,0,dw,dh); tctx.drawImage(f.canvas,0,0,dw,dh); drawText(tctx,dw,dh,opt,null);
+    gif.addFrame(tctx,{copy:true, delay:f.delay||100}); }
+  await new Promise((res,rej)=>{ gif.on('finished',b=>{ const a=document.createElement('a'); a.download=safeName(name)+'.gif'; a.href=URL.createObjectURL(b); a.click(); res(); }); gif.on('abort',rej); gif.render(); });
+}
+function exportPng(data, opt, name, frameIdx){
+  const scale=data.W>500?500/data.W:1, dw=Math.round(data.W*scale), dh=Math.round(data.H*scale);
+  const c=document.createElement('canvas'); c.width=dw; c.height=dh; const x=c.getContext('2d');
+  x.drawImage(data.frames[frameIdx||0].canvas,0,0,dw,dh); drawText(x,dw,dh,opt,null);
+  const a=document.createElement('a'); a.download=safeName(name)+'.png'; a.href=c.toDataURL('image/png'); a.click();
 }
 
 // ---------- Result card ----------
 function resultCard(item){
   const div=document.createElement('div'); div.className='result';
-  const canvas=document.createElement('canvas'); div.appendChild(canvas);
+  const canvas=document.createElement('canvas'); canvas.className='skeleton'; div.appendChild(canvas);
+  const badge=document.createElement('div'); badge.className='badge'; badge.style.display='none'; div.appendChild(badge);
   const meta=document.createElement('div'); meta.className='meta'; meta.textContent=item.title||'Template'; div.appendChild(meta);
-  const actions=document.createElement('div'); actions.className='actions';
-  if(state.mode==='ai'){
-    actions.innerHTML=`<button class="btn-edit">Edit</button><button class="btn-dl">Download</button>`;
-    actions.querySelector('.btn-edit').onclick=()=>openEditor(item);
-    actions.querySelector('.btn-dl').onclick=()=>download(canvas,item.title);
-  }else{
-    actions.innerHTML=`<button class="btn-use">Use Template</button>`;
-    actions.querySelector('.btn-use').onclick=()=>openEditor(item);
-  }
-  div.appendChild(actions);
-  const src=item.jpg||item.gif;
-  loadImg(src).then(img=>{item.img=img;drawMeme(canvas,img,item.opt);}).catch(()=>{meta.textContent+=' (image failed)';});
-  item._canvas=canvas;
+  const actions=document.createElement('div'); actions.className='actions'; div.appendChild(actions);
+
+  loadFrames(item.gif, item.jpg).then(data=>{
+    item.data=data; canvas.className='';
+    badge.textContent = data.animated ? 'GIF' : 'IMG'; badge.style.display='block';
+    item.ctrl=mountMeme(canvas, data, item.opt, 420);
+    if(state.mode==='ai'){
+      actions.innerHTML=`<button class="btn-edit">Edit</button><button class="btn-dl">${data.animated?'Download GIF':'Download'}</button>`;
+      actions.querySelector('.btn-edit').onclick=()=>openEditor(item);
+      const dl=actions.querySelector('.btn-dl');
+      dl.onclick=async()=>{ dl.disabled=true; const o=dl.textContent; dl.textContent='Rendering…';
+        try{ if(data.animated) await exportGif(data,item.opt,item.title); else exportPng(data,item.opt,item.title); }
+        catch(e){ alert('Export failed: '+e.message); } dl.textContent=o; dl.disabled=false; };
+    }else{
+      actions.innerHTML=`<button class="btn-use">Use Template</button>`;
+      actions.querySelector('.btn-use').onclick=()=>openEditor(item);
+    }
+  }).catch(()=>{ canvas.className=''; meta.textContent+=' (failed to load)'; });
   return div;
 }
 
 // ---------- Editor ----------
+let editCtrl=null;
 function openEditor(item){
-  const c=$('#editCanvas');
-  item.opt=item.opt||{};
+  const c=$('#editCanvas'); item.opt=item.opt||{};
   $('#editTop').value=item.opt.top||''; $('#editBottom').value=item.opt.bottom||'';
   $('#editSize').value=item.opt.size||40; $('#editStroke').value=item.opt.stroke!=null?item.opt.stroke:5;
   $('#editColor').value=item.opt.color||'#ffffff'; $('#editAlts').innerHTML='';
-  const redraw=()=>item.img&&drawMeme(c,item.img,item.opt);
+  if(editCtrl){ editCtrl.stop(); const k=activeControllers.indexOf(editCtrl); if(k>=0)activeControllers.splice(k,1); editCtrl=null; }
+
+  const start=(data)=>{ editCtrl=mountMeme(c, data, item.opt, 560); };
+  if(item.data) start(item.data); else loadFrames(item.gif,item.jpg).then(d=>{item.data=d;start(d);});
+
   const sync=()=>{ item.opt.top=$('#editTop').value; item.opt.bottom=$('#editBottom').value;
-    item.opt.size=+$('#editSize').value; item.opt.stroke=+$('#editStroke').value; item.opt.color=$('#editColor').value; redraw(); };
+    item.opt.size=+$('#editSize').value; item.opt.stroke=+$('#editStroke').value; item.opt.color=$('#editColor').value;
+    if(editCtrl) editCtrl.redraw(); };
   ['#editTop','#editBottom','#editSize','#editStroke','#editColor'].forEach(s=>$(s).oninput=sync);
-  loadImg(item.jpg||item.gif).then(img=>{item.img=img;redraw();});
+
+  // drag to reposition text (mouse + touch)
+  let dragKey=null;
+  const toCanvas=(e)=>{ const r=c.getBoundingClientRect(); return { px:(e.clientX-r.left)*(c.width/r.width), py:(e.clientY-r.top)*(c.height/r.height) }; };
+  const hit=(px,py)=>{ const b=c._boxes||{}; for(const k of ['top','bottom']){ const bx=b[k]; if(bx&&px>=bx.x0&&px<=bx.x1&&py>=bx.y0&&py<=bx.y1) return k; } return null; };
+  c.onpointerdown=(e)=>{ const {px,py}=toCanvas(e); const k=hit(px,py); if(k){ dragKey=k; c.setPointerCapture(e.pointerId); c.style.cursor='grabbing'; e.preventDefault(); } };
+  c.onpointermove=(e)=>{ const {px,py}=toCanvas(e);
+    if(dragKey){ item.opt[dragKey+'Pos']={x:Math.min(1,Math.max(0,px/c.width)),y:Math.min(1,Math.max(0,py/c.height))}; if(editCtrl)editCtrl.redraw(); }
+    else { c.style.cursor=hit(px,py)?'grab':'default'; } };
+  c.onpointerup=c.onpointercancel=()=>{ dragKey=null; c.style.cursor='default'; };
+
   $('#editRegen').onclick=async()=>{
     $('#editAlts').innerHTML='<div class="alt">Thinking…</div>';
     try{
@@ -241,11 +344,16 @@ function openEditor(item){
         $('#editAlts').appendChild(d); });
     }catch(e){ $('#editAlts').innerHTML=`<div class="alt">${e.message}</div>`; }
   };
-  $('#editSave').onclick=()=>download(c,item.title);
+  $('#editGif').onclick=async()=>{ const b=$('#editGif'); b.disabled=true; const o=b.textContent; b.textContent='Rendering…';
+    try{ await exportGif(item.data,item.opt,item.title); }catch(e){ alert('GIF export failed: '+e.message); } b.textContent=o; b.disabled=false; };
+  $('#editPng').onclick=()=>exportPng(item.data,item.opt,item.title, editCtrl?editCtrl.frame:0);
+
   $('#overlay').classList.add('open');
 }
-$('#editClose').onclick=()=>$('#overlay').classList.remove('open');
-$('#overlay').onclick=e=>{ if(e.target===$('#overlay'))$('#overlay').classList.remove('open'); };
+function closeEditor(){ $('#overlay').classList.remove('open');
+  if(editCtrl){ editCtrl.stop(); const k=activeControllers.indexOf(editCtrl); if(k>=0)activeControllers.splice(k,1); editCtrl=null; } }
+$('#editClose').onclick=closeEditor;
+$('#overlay').onclick=e=>{ if(e.target===$('#overlay'))closeEditor(); };
 
 // ---------- Main run ----------
 $('#generate').onclick=run;
@@ -254,7 +362,7 @@ async function run(){
   const status=$('#status'), grid=$('#grid');
   if(!API()){ status.textContent='⚠ Set your backend URL (top right) — deploy the /server folder to Render first.'; return; }
   if(!situation){ status.textContent='Type a situation first.'; return; }
-  grid.innerHTML=''; const n=state.mode==='ai'?3:9;
+  stopAll(); grid.innerHTML=''; const n=state.mode==='ai'?3:9;
   for(let i=0;i<n;i++){ const s=document.createElement('div'); s.className='result'; s.innerHTML='<div class="skeleton"></div>'; grid.appendChild(s); }
   try{
     let items=[];
@@ -277,7 +385,7 @@ async function run(){
     grid.innerHTML='';
     if(!items.length){ status.textContent='No results — try a different situation.'; return; }
     items.forEach(it=>grid.appendChild(resultCard(it)));
-    status.textContent = state.mode==='ai'?'Done — Edit to tweak, or Download.':'Pick a template to add your caption.';
+    status.textContent = state.mode==='ai'?'Done — memes animate live. Edit to tweak & drag text, or Download GIF.':'Pick a template to add your caption.';
   }catch(e){ grid.innerHTML=''; status.textContent='⚠ '+e.message; }
 }
 </script>
