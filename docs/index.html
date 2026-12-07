@@ -28,7 +28,8 @@
   .toggle button{border:none;background:transparent;color:var(--muted);padding:9px 16px;border-radius:9px;cursor:pointer;font-size:14px;font-weight:600;font-family:inherit;}
   .toggle button.active.ai{background:var(--purple);color:#fff;}
   .toggle button.active.search{background:var(--mint);color:#042018;}
-  .go{margin-left:auto;border:none;cursor:pointer;font-weight:700;font-size:15px;padding:12px 26px;border-radius:12px;color:#fff;background:var(--purple);font-family:inherit;}
+  .selectbar{margin-left:auto;background:var(--bg);border:1px solid var(--border);color:var(--text);padding:11px 12px;border-radius:12px;font-family:inherit;font-size:13px;outline:none;cursor:pointer;}
+  .go{border:none;cursor:pointer;font-weight:700;font-size:15px;padding:12px 26px;border-radius:12px;color:#fff;background:var(--purple);font-family:inherit;}
   .go.search{background:var(--mint);color:#042018;}
   .go:disabled{opacity:.5;cursor:not-allowed;}
   .chips{margin-top:18px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;}
@@ -83,6 +84,10 @@
   .alts .alt:hover{border-color:var(--purple);}
   .colorpick{width:100%;height:38px;background:var(--bg);border:1px solid var(--border);border-radius:9px;}
   .selectfx{width:100%;background:var(--bg);border:1px solid var(--border);color:var(--text);padding:10px;border-radius:9px;font-family:inherit;font-size:14px;outline:none;}
+  .sizerow{display:flex;align-items:center;gap:8px;}
+  .numfx{flex:1;min-width:0;background:var(--bg);border:1px solid var(--border);color:var(--text);padding:9px;border-radius:9px;font-family:inherit;font-size:14px;outline:none;}
+  .sizerow .x{color:var(--muted);}
+  .lock{display:flex;align-items:center;gap:4px;font-size:12px;color:var(--muted);white-space:nowrap;}
 </style>
 </head>
 <body>
@@ -103,6 +108,7 @@
         <button id="modeAI" class="active ai">✨ AI Build Meme</button>
         <button id="modeSearch" class="search">🔍 Search Templates</button>
       </div>
+      <select id="globalFilter" class="selectbar" title="Apply a filter to new results"></select>
       <button id="generate" class="go">Generate</button>
     </div>
     <div class="chips">
@@ -154,6 +160,15 @@
           <option value="invert(1)">Invert</option>
         </select>
       </div>
+      <div class="field">
+        <label>Output size (cm) — resizes the export</label>
+        <div class="sizerow">
+          <input type="number" id="editW" min="1" step="0.1" class="numfx" placeholder="W">
+          <span class="x">×</span>
+          <input type="number" id="editH" min="1" step="0.1" class="numfx" placeholder="H">
+          <label class="lock"><input type="checkbox" id="lockAspect" checked> lock</label>
+        </div>
+      </div>
       <button class="full b-regen" id="editRegen">✨ Regenerate caption (5 ideas)</button>
       <div class="alts" id="editAlts"></div>
       <div class="saverow">
@@ -175,6 +190,8 @@ const FILTERS=[['none','No filter'],['grayscale(1)','Grayscale'],['sepia(0.8)','
   ['brightness(1.3)','Bright'],['saturate(1.35) hue-rotate(-18deg) brightness(1.05)','Cool'],
   ['saturate(1.4) hue-rotate(15deg) brightness(1.05)','Warm'],['grayscale(1) contrast(1.4)','B&W punch'],['invert(1)','Invert']];
 function filterOptions(sel){ return FILTERS.map(([v,l])=>`<option value="${v}"${v===(sel||'none')?' selected':''}>${l}</option>`).join(''); }
+const CMPX=37.7953; // px per cm at 96dpi
+const px2cm=px=>+(px/CMPX).toFixed(1), cm2px=cm=>Math.round(cm*CMPX);
 
 // ---------- Backend URL config ----------
 const DEFAULT_API = "https://memy-backend.onrender.com"; // Render backend (override via the box or ?api=)
@@ -201,6 +218,9 @@ function setMode(m){ state.mode=m;
   const go=$('#generate'); go.classList.toggle('search',m==='search');
   go.textContent = m==='search'?'Search':'Generate';
 }
+
+// ---------- Search-bar filter (applies to new results only if chosen) ----------
+$('#globalFilter').innerHTML=filterOptions('none');
 
 // ---------- Chips ----------
 document.querySelectorAll('.chip').forEach(c=>c.onclick=()=>{ $('#situation').value=c.textContent; run(); });
@@ -253,8 +273,9 @@ function wrap(ctx,text,maxWidth){
 
 // ---------- Layout computation (classic overlay vs white header bar) ----------
 function computeLayout(data, maxW, opt){
-  const scale = data.W>maxW ? maxW/data.W : 1;
-  const imgW=Math.round(data.W*scale), imgH=Math.round(data.H*scale);
+  let scale, imgW, imgH;
+  if(opt.outW && opt.outH){ imgW=Math.max(40,Math.round(opt.outW)); imgH=Math.max(40,Math.round(opt.outH)); scale=imgW/data.W; }
+  else { scale = data.W>maxW ? maxW/data.W : 1; imgW=Math.round(data.W*scale); imgH=Math.round(data.H*scale); }
   let headerH=0, headerLines=null, hf=0, pad=0, lh=0;
   if(opt.layout==='header' && (opt.top||'').trim()){
     hf=Math.max(15,Math.round(imgW/16)); pad=Math.round(hf*0.75); lh=Math.round(hf*1.28);
@@ -401,8 +422,21 @@ function openEditor(item){
   applyLayoutUI(item.opt.layout);
   if(editCtrl){ editCtrl.stop(); const k=activeControllers.indexOf(editCtrl); if(k>=0)activeControllers.splice(k,1); editCtrl=null; }
 
-  const start=(data)=>{ editCtrl=mountMeme(c, data, item.opt, 560); };
-  if(item.data) start(item.data); else loadFrames(item.gif,item.jpg).then(d=>{item.data=d;start(d);});
+  // output size (cm) — resizes the export
+  const natRatio=()=> item.data ? item.data.W/item.data.H : 1;
+  const fillSize=()=>{ const d=item.data; if(!d)return; const w=item.opt.outW||d.W, h=item.opt.outH||d.H; $('#editW').value=px2cm(w); $('#editH').value=px2cm(h); };
+  $('#lockAspect').checked=true;
+  $('#editW').oninput=()=>{ const w=cm2px(+$('#editW').value||0); if(w<40)return; item.opt.outW=w;
+    if($('#lockAspect').checked){ const h=Math.round(w/natRatio()); item.opt.outH=h; $('#editH').value=px2cm(h); }
+    else { item.opt.outH=item.opt.outH||(item.data?item.data.H:w); }
+    if(editCtrl)editCtrl.relayout(); };
+  $('#editH').oninput=()=>{ const h=cm2px(+$('#editH').value||0); if(h<40)return; item.opt.outH=h;
+    if($('#lockAspect').checked){ const w=Math.round(h*natRatio()); item.opt.outW=w; $('#editW').value=px2cm(w); }
+    else { item.opt.outW=item.opt.outW||(item.data?item.data.W:h); }
+    if(editCtrl)editCtrl.relayout(); };
+
+  const start=(data)=>{ editCtrl=mountMeme(c, data, item.opt, 560); fillSize(); };
+  if(item.data){ start(item.data); } else loadFrames(item.gif,item.jpg).then(d=>{item.data=d;start(d);});
 
   const sync=()=>{ item.opt.top=$('#editTop').value; item.opt.bottom=$('#editBottom').value;
     item.opt.size=+$('#editSize').value; item.opt.stroke=+$('#editStroke').value; item.opt.color=$('#editColor').value;
@@ -466,6 +500,7 @@ async function run(){
   const status=$('#status'), grid=$('#grid');
   if(!API()){ status.textContent='⚠ Set your backend URL (top right) — deploy the /server folder to Render first.'; return; }
   if(!situation){ status.textContent='Type a situation first.'; return; }
+  const gFilter=$('#globalFilter').value||'none';
   stopAll(); grid.innerHTML=''; const n=state.mode==='ai'?3:9;
   for(let i=0;i<n;i++){ const s=document.createElement('div'); s.className='result'; s.innerHTML='<div class="skeleton"></div>'; grid.appendChild(s); }
   try{
@@ -478,13 +513,13 @@ async function run(){
       for(const m of (j.memes||[]).slice(0,3)){
         const kr=await fetch(API()+'/api/klipy?per_page=1&q='+encodeURIComponent(m.query||situation));
         const kj=await kr.json(); const pic=(kj.items||[])[0];
-        if(pic) items.push({...pic, opt:{top:m.top,bottom:m.bottom,layout:'classic'}});
+        if(pic) items.push({...pic, opt:{top:m.top,bottom:m.bottom,layout:'classic',filter:gFilter}});
       }
     }else{
       status.textContent='🔍 Searching templates on KLIPY…';
       const kr=await fetch(API()+'/api/klipy?per_page=9&q='+encodeURIComponent(situation));
       const kj=await kr.json(); if(kj.error)throw new Error(kj.error);
-      items=(kj.items||[]).map(p=>({...p,opt:{layout:'classic'}}));
+      items=(kj.items||[]).map(p=>({...p,opt:{layout:'classic',filter:gFilter}}));
     }
     grid.innerHTML='';
     if(!items.length){ status.textContent='No results — try a different situation.'; return; }
