@@ -1,3 +1,5 @@
+
+https://vrlegacy.github.io/memy/
 # memy — situation → meme
 
 Type any awkward situation and get instant memes. **Sarvam AI** writes the captions, **KLIPY** supplies the images, and everything renders on an HTML5 canvas so you can edit and download.
