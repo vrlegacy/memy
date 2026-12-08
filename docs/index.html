@@ -52,14 +52,12 @@
   .btn-copy2{background:var(--card-hi);color:var(--text);}
   .btn-use{background:var(--purple);color:#fff;}
   button:disabled{opacity:.6;cursor:progress;}
-  /* split button: main area copies, caret opens a save-to-device menu */
-  .split{position:relative;display:flex;flex:1;}
-  .split-main{flex:1;border:none;cursor:pointer;font-weight:600;font-size:13px;padding:9px 0;border-radius:9px 0 0 9px;font-family:inherit;background:var(--mint);color:#042018;}
-  .split-caret{border:none;cursor:pointer;background:var(--mint);color:#042018;border-left:1px solid rgba(4,32,24,.28);padding:0 11px;border-radius:0 9px 9px 0;font-size:11px;font-weight:700;}
-  .split-menu{position:absolute;bottom:calc(100% + 5px);right:0;background:var(--card-hi);border:1px solid var(--border);border-radius:10px;box-shadow:0 10px 28px rgba(0,0,0,.45);display:none;z-index:6;min-width:150px;overflow:hidden;padding:4px;}
-  .split-menu.open{display:block;}
-  .split-menu button{display:block;width:100%;text-align:left;border:none;background:transparent;color:var(--text);padding:9px 11px;font-size:13px;font-weight:600;font-family:inherit;cursor:pointer;border-radius:7px;}
-  .split-menu button:hover{background:var(--bg);}
+  /* copy buttons: one per format; single click copies, double click saves to device */
+  .cpy{display:flex;gap:8px;flex:2;}
+  .cpy button{flex:1;border:none;cursor:pointer;font-weight:600;font-size:13px;padding:9px 0;border-radius:9px;font-family:inherit;white-space:nowrap;user-select:none;-webkit-user-select:none;touch-action:manipulation;}
+  .cpy .c-gif{background:var(--mint);color:#042018;}
+  .cpy .c-img{background:var(--card-hi);color:var(--text);}
+  .cpy-hint{font-size:11px;color:var(--muted);text-align:center;margin-top:6px;}
   .skeleton{height:260px;background:linear-gradient(90deg,#1a1d24,#232733,#1a1d24);background-size:200% 100%;animation:sh 1.2s infinite;}
   @keyframes sh{0%{background-position:200% 0}100%{background-position:-200% 0}}
   .overlay{position:fixed;inset:0;background:rgba(0,0,0,.7);display:none;align-items:center;justify-content:center;z-index:50;padding:20px;}
@@ -83,7 +81,7 @@
   .b-regen{background:var(--purple);color:#fff;margin-bottom:8px;}
   .saverow{display:flex;gap:8px;margin-top:6px;}
   .saverow > button{flex:1;border:none;cursor:pointer;padding:11px;border-radius:10px;font-weight:700;font-family:inherit;}
-  .saverow .split-main,.saverow .split-caret{padding-top:11px;padding-bottom:11px;}
+  .saverow .cpy button{padding:11px 0;border-radius:10px;font-weight:700;}
   .b-gif{background:var(--mint);color:#042018;}
   .b-png{background:var(--card-hi);color:var(--text);}
   .b-copy{background:var(--card-hi);color:var(--text);}
@@ -198,6 +196,7 @@
       <button class="full b-regen" id="editRegen">✨ Regenerate caption (5 ideas)</button>
       <div class="alts" id="editAlts"></div>
       <div class="saverow" id="editSaveRow"></div>
+      <div class="cpy-hint">Click to copy · double-click to save</div>
       <button class="full b-save2" id="editSave">💾 Save to gallery</button>
     </div>
   </div>
@@ -431,7 +430,16 @@ async function renderGifBlob(data, opt){
 }
 function downloadBlob(blob,name){ const a=document.createElement('a'); a.download=name; a.href=URL.createObjectURL(blob); a.click(); }
 const blobToDataUrl=b=>new Promise((res,rej)=>{ const fr=new FileReader(); fr.onload=()=>res(fr.result); fr.onerror=rej; fr.readAsDataURL(b); });
-async function exportGif(data, opt, name){ downloadBlob(await renderGifBlob(data,opt), safeName(name)+'.gif'); }
+// GIF encoding is slow, so remember the last encode per meme: a copy followed by a save
+// (double-click) reuses it. The key changes whenever captions/layout/filter change.
+const _gifCache=new WeakMap();
+function gifBlobCached(data, opt){
+  const key=JSON.stringify(opt), hit=_gifCache.get(data);
+  if(hit && hit.key===key) return hit.p;
+  const p=renderGifBlob(data,opt); p.catch(()=>{ if(_gifCache.get(data)?.p===p) _gifCache.delete(data); });
+  _gifCache.set(data,{key,p}); return p;
+}
+async function exportGif(data, opt, name){ downloadBlob(await gifBlobCached(data,opt), safeName(name)+'.gif'); }
 
 // ---------- Save to cloud gallery (via backend -> Supabase) ----------
 async function saveMeme(data, opt, title, animated){
@@ -463,34 +471,47 @@ async function copyPng(data, opt, frameIdx){
   })()});
   await navigator.clipboard.write([item]);
 }
+// Browsers can't put a real GIF file on the clipboard (only PNG is allowed), so the animated
+// GIF goes on as HTML (<img> with the GIF inline) — apps that paste rich content (Gmail, Outlook,
+// Notion, Docs…) keep the animation — plus a PNG still for apps that only take images.
+// If a browser ever allows image/gif directly, that's used too.
+async function copyGif(data, opt, frameIdx){
+  if(!navigator.clipboard || !window.ClipboardItem) throw new Error('unsupported');
+  const gifP=gifBlobCached(data,opt);
+  const parts={};
+  if(typeof ClipboardItem.supports==='function' && ClipboardItem.supports('image/gif')) parts['image/gif']=gifP;
+  parts['text/html']=gifP.then(blobToDataUrl).then(u=>new Blob([`<img src="${u}" alt="meme">`],{type:'text/html'}));
+  parts['image/png']=new Promise(r=>renderPngCanvas(data,opt,frameIdx).toBlob(r,'image/png'));
+  await navigator.clipboard.write([new ClipboardItem(parts)]);
+}
 
-// Split button: single click on the main area copies to clipboard; the caret opens a
-// "save to device" menu (GIF when animated, always PNG). `getFrame` gives the current frame.
-document.addEventListener('click',()=>document.querySelectorAll('.split-menu.open').forEach(m=>m.classList.remove('open')));
-function splitButton(item, getFrame){
+// Copy buttons: "GIF" (animated memes only) and "Image". Single click copies, double click
+// (or Shift+click / Shift+Enter) saves to device. `getFrame` gives the frame currently shown.
+function copyButtons(item, getFrame){
   const animated = item.data && item.data.animated;
   const frame = () => getFrame ? getFrame() : 0;
-  const wrap=document.createElement('div'); wrap.className='split';
-  wrap.innerHTML =
-    `<button class="split-main" title="Copy to clipboard">⧉ Copy</button>`+
-    `<button class="split-caret" title="Save to device" aria-haspopup="true">⬇ ▾</button>`+
-    `<div class="split-menu">`+
-      (animated?`<button data-act="gif">⬇ Save as GIF</button>`:``)+
-      `<button data-act="png">⬇ Save as PNG</button>`+
-    `</div>`;
-  const main=wrap.querySelector('.split-main'), caret=wrap.querySelector('.split-caret'), menu=wrap.querySelector('.split-menu');
-  main.onclick=async()=>{ const o=main.textContent;
-    try{ await copyPng(item.data,item.opt,frame()); main.textContent='✓ Copied'; }
-    catch(e){ main.textContent = e.message==='unsupported' ? '✕ N/A' : '✕ Blocked'; }
-    setTimeout(()=>{main.textContent=o;},1400); };
-  caret.onclick=(e)=>{ e.stopPropagation();
-    document.querySelectorAll('.split-menu.open').forEach(m=>{ if(m!==menu) m.classList.remove('open'); });
-    menu.classList.toggle('open'); };
-  menu.querySelectorAll('button').forEach(b=>{ b.onclick=async(e)=>{ e.stopPropagation(); menu.classList.remove('open');
-    const o=b.textContent; b.textContent='Rendering…';
-    try{ if(b.dataset.act==='gif') await exportGif(item.data,item.opt,item.title); else exportPng(item.data,item.opt,item.title,frame()); }
-    catch(err){ alert('Save failed: '+err.message); }
-    b.textContent=o; }; });
+  const wrap=document.createElement('div'); wrap.className='cpy';
+  const make=(kind,label)=>{
+    const b=document.createElement('button'); b.className='c-'+kind; b.textContent=label;
+    b.title=`Click to copy ${kind==='gif'?'GIF':'image'} · Double-click to save`;
+    b.setAttribute('aria-label',`${label}: click to copy, Shift+Enter or double-click to save`);
+    let t=null; const flash=(txt,ms)=>{ clearTimeout(t); b.textContent=txt; if(ms) t=setTimeout(()=>{b.textContent=label;},ms); };
+    const copy=async()=>{ flash('Copying…');
+      try{ if(kind==='gif') await copyGif(item.data,item.opt,frame()); else await copyPng(item.data,item.opt,frame());
+        if(!b._saving) flash('✓ Copied',1400); }
+      catch(e){ if(!b._saving) flash(e.message==='unsupported' ? '✕ Can’t copy here' : '✕ Copy blocked',1800); } };
+    const save=async()=>{ b._saving=true; flash('Saving…');
+      try{ if(kind==='gif') await exportGif(item.data,item.opt,item.title); else exportPng(item.data,item.opt,item.title,frame());
+        flash('✓ Saved',1400); }
+      catch(e){ flash('✕ Save failed',1800); }
+      b._saving=false; };
+    // detail===2 is the second click of a double-click: skip it so we don't copy twice.
+    b.addEventListener('click',e=>{ if(e.shiftKey) return save(); if(e.detail<2) copy(); });
+    b.addEventListener('dblclick',e=>{ e.preventDefault(); save(); });
+    return b;
+  };
+  if(animated) wrap.appendChild(make('gif','⧉ GIF'));
+  wrap.appendChild(make('img','⧉ Image'));
   return wrap;
 }
 
@@ -509,7 +530,7 @@ function resultCard(item){
     if(state.mode==='ai'){
       actions.innerHTML=`<button class="btn-edit">Edit</button>`;
       actions.querySelector('.btn-edit').onclick=()=>openEditor(item);
-      actions.appendChild(splitButton(item, ()=> item.ctrl?item.ctrl.frame:0));
+      actions.appendChild(copyButtons(item, ()=> item.ctrl?item.ctrl.frame:0));
       const fb=document.createElement('div'); fb.className='filterbar';
       fb.innerHTML=`<select class="cardfx">${filterOptions(item.opt.filter)}</select>`;
       div.insertBefore(fb, meta);
@@ -546,7 +567,7 @@ function openEditor(item){
     if(editCtrl)editCtrl.relayout(); };
 
   const start=(data)=>{ editCtrl=mountMeme(c, data, item.opt, 560); fillSize();
-    const row=$('#editSaveRow'); row.innerHTML=''; row.appendChild(splitButton(item, ()=> editCtrl?editCtrl.frame:0)); };
+    const row=$('#editSaveRow'); row.innerHTML=''; row.appendChild(copyButtons(item, ()=> editCtrl?editCtrl.frame:0)); };
   if(item.data){ start(item.data); } else loadFrames(item.gif,item.jpg).then(d=>{item.data=d;start(d);});
 
   const sync=()=>{ item.opt.top=$('#editTop').value; item.opt.bottom=$('#editBottom').value;
@@ -632,7 +653,7 @@ async function run(){
     grid.innerHTML='';
     if(!items.length){ status.textContent='No results — try a different situation.'; return; }
     items.forEach(it=>grid.appendChild(resultCard(it)));
-    status.textContent = state.mode==='ai'?'Done — memes animate live. Edit to tweak, drag text & switch layout, or Download GIF.':'Pick a template to add your caption.';
+    status.textContent = state.mode==='ai'?'Done — memes animate live. Click GIF or Image to copy, double-click to save. Edit to tweak, drag text & switch layout.':'Pick a template to add your caption.';
   }catch(e){ grid.innerHTML=''; status.textContent='⚠ '+e.message; }
 }
 </script>
